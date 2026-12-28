@@ -1,0 +1,47 @@
+<ng-template #icon let-i><span class="ico" [innerHTML]="icons[i]"></span></ng-template>
+<header><div class="wrap bar"><strong><img src="icon.svg" alt="">詞日 <small>Kotoba Daily</small></strong>
+<nav><button *ngFor="let n of nav;index as i" [class.active]="page===i" (click)="navTo(i)"><ng-container *ngTemplateOutlet="icon;context:{$implicit:i}"></ng-container>{{n}}</button></nav>
+<b class="streak"><span [innerHTML]="icons[4]"></span>連續 {{streak}} 天</b></div></header>
+<main class="wrap" *ngIf="ready;else loading">
+<div class="bar title"><h1>{{nav[page]}}</h1><small><span [innerHTML]="icons[12]"></span>{{date}}</small></div>
+<div class="bar controls" *ngIf="page<2"><div class="tabs"><button *ngFor="let l of ['日文','英文'];index as i" [class.on]="lang===i" (click)="change(i)">{{l}}</button></div>
+<select aria-label="程度" [value]="level" (change)="change(lang,$any($event.target).value)"><option *ngFor="let l of levels[lang]" [value]="l" [selected]="level===l">{{l==='TOEIC'?l:(lang?'CEFR ':'JLPT ')+l}}</option></select>
+<button class="shuffle" (click)="shuffle()"><span [innerHTML]="icons[15]"></span>隨機測驗</button></div>
+<div *ngIf="page===0" class="grid">
+<section class="card">
+<ng-container *ngIf="cur;else empty">
+<div class="art">
+<div class="bar"><b class="tag">{{mode|| (dueNow?'到期複習':'新單字')}}</b><button [disabled]="busy" class="round" [class.mark]="fav" aria-label="收藏單字" (click)="bookmark(cur)"><span [innerHTML]="icons[6]"></span></button></div>
+<div class="center"><div class="word" [class.long]="cur[1].length>7" [lang]="lang?'en':'ja'">{{cur[1]}}</div><div class="kana">{{cur[2]}} <button class="round" aria-label="播放發音" (click)="speak(cur)"><span [innerHTML]="icons[5]"></span></button></div></div>
+</div>
+<div class="answer">
+<div *ngIf="quiz&&!show" class="answers"><button *ngFor="let a of options" (click)="pick(a)">{{a}}</button></div>
+<ng-container *ngIf="!show&&!quiz"><p>試著回想這個單字的中文意思</p><button class="primary reveal" (click)="show=true">顯示答案 <span [innerHTML]="icons[7]"></span></button></ng-container>
+<ng-container *ngIf="show"><small *ngIf="quiz">{{picked===cur[3]?'答對了！':'再記一次，正確答案是'}}</small><h2>{{cur[3]}}</h2><small>{{cur[5]}}</small>
+<div class="grades"><button *ngFor="let g of ['忘記','困難','記得','簡單'];index as i" [disabled]="busy" [hidden]="quiz&&i!==(picked===cur[3]?2:0)" (click)="grade(i+1)">{{quiz?'記錄並繼續':g}}</button></div></ng-container>
+<button *ngIf="mode" class="link" (click)="navTo(0)">返回今日學習</button>
+</div></ng-container>
+<ng-template #empty><div class="empty"><h2>{{mode?'這輪練習完成了':'目前的任務完成了'}}</h2><button class="primary" (click)="mode?navTo(0):shuffle()">{{mode?'返回今日學習':'再測驗 10 題'}}</button></div></ng-template>
+</section>
+<aside><section><h2><span [innerHTML]="icons[13]"></span>今日進度</h2>
+<div class="bar"><span>{{lang?'英文':'日文'}}新單字</span><b>{{done}} / {{goal}}</b></div><progress [value]="done" [max]="goal"></progress>
+<div class="bar"><span>{{level}} 待複習</span><b>{{due}} 個</b></div><hr>
+<div class="bar"><span>{{level}} 已學習</span><b>{{learned}} / {{pool.length}}</b></div><progress class="orange" [value]="learned" [max]="pool.length"></progress>
+<button class="link" (click)="navTo(1)">查看單字庫 <span [innerHTML]="icons[7]"></span></button></section>
+<section><h2><span [innerHTML]="icons[12]"></span>近七天學習</h2><div class="bar"><div class="day" *ngFor="let d of week" [class.now]="d.id===today"><small>{{d.label}}</small><div [class.yes]="d.n">{{d.n?'✓':d.id.slice(-2)}}</div></div></div><p>今天已練習 {{daily.answers}} 次</p></section>
+</aside></div>
+<ng-container *ngIf="page===1"><section><div class="tools"><input type="search" placeholder="搜尋單字、讀音或中文" [value]="query" (input)="query=$any($event.target).value;find()"><select aria-label="狀態" [value]="filter" (change)="filter=$any($event.target).value;find()"><option *ngFor="let f of ['全部','未學習','學習中','已熟練','錯題','收藏']">{{f}}</option></select>
+<button class="primary" (click)="practice(results.slice(offset,offset+30),'清單練習')">練習本頁</button></div>
+<p>共 {{results.length}} 個單字</p>
+<div class="row" *ngFor="let w of results.slice(offset,offset+30)"><button (click)="speak(w)" aria-label="發音"><span [innerHTML]="icons[5]"></span></button><button class="entry" (click)="practice([w],'單字練習')">{{w[1]}}<small>{{w[2]}}</small></button><div>{{w[3]}}</div><small>{{status(w)}}</small><button aria-label="收藏" [class.mark]="state.get(w[0])?.fav" (click)="bookmark(w)"><span [innerHTML]="icons[6]"></span></button></div>
+<div class="bar"><button [disabled]="!offset" (click)="offset=offset-30">上一頁</button>{{offset/30+1}}<button [disabled]="offset+30>=results.length" (click)="offset=offset+30">下一頁</button></div></section></ng-container>
+<section *ngIf="page===2"><h2>累積學習 {{total}} 個單字</h2><p>今日練習 {{daily.answers}} 次，答對或記得 {{daily.correct}} 次。已熟練表示 FSRS 預估記憶穩定度達 30 天。</p>
+<div *ngFor="let d of days|keyvalue:reverse" class="stat"><b>{{d.key}}</b><span>日文 +{{$any(d.value).fresh[0]}}　英文 +{{$any(d.value).fresh[1]}}</span><span>答對 {{$any(d.value).correct}} / {{$any(d.value).answers}}</span></div><p *ngIf="!total">完成第一次評分後，這裡會顯示每天的學習紀錄。</p></section>
+<section *ngIf="page===3" class="settings"><h2>每日新單字目標</h2>
+<label *ngFor="let l of ['日文','英文'];index as i">{{l}} <input type="number" min="1" max="100" [value]="cfg.goal[i]" (change)="setGoal(i,$event.target)"> 個</label>
+<hr><h2>裝置儲存空間</h2><p>此網站來源使用量估計 {{size}}，含同來源其他頁面。共 {{state.size}} 筆單字紀錄。詳細答題保留 90 天，每日統計與進度持續保留。</p>
+<p>進度只存於這個瀏覽器，清除網站資料或換機前請先備份。上次匯出 {{cfg.backup||'尚未備份'}}。</p>
+<div class="tools"><button class="primary" (click)="backup()">匯出備份</button><button (click)="file.click()">還原備份</button><input #file hidden type="file" accept=".json" (change)="restore(file)"><button (click)="persist()">申請持久儲存</button><button (click)="clearCache()">重新下載教材</button></div>
+<hr><h2>教材來源</h2><p>共 {{words.length}} 筆。檢定分級僅供備考，中文釋義經自動比對及繁化，可能有誤。首次完整載入後可離線學習，發音需裝置支援。</p><a href="./sources.html">查看資料來源及授權</a></section>
+<button *ngIf="reminder&&page===0" class="link" (click)="navTo(3)">學習紀錄只在此裝置，記得備份 →</button>
+</main><ng-template #loading><main>正在準備單字卡…</main></ng-template><div role="status" *ngIf="notice">{{notice}}</div>
