@@ -39,6 +39,16 @@ public/words.json 欄位依序為穩定 ID、原文、讀音或音標、繁中�
 
 ## 語音與音調
 
-在設定選擇日文、美式英文或英式英文的裝置語音。預設優先本機，手動選擇的線上語音在離線時會嘗試改用本機。試聽一次，自動朗讀預設關閉。設定存於原有 IndexedDB，舊備份缺少語音欄位時自動套用預設。node voice-test.mjs 使用模擬 Web Speech API 測試，需先 npm run build。
+日文固定播放まお（ノーマル）合成的單字 MP3，保持單字 ID 對應，第一種音型為示範。語速、慢速、重複次數及自動朗讀同時作用於日文與英文。英文沿用裝置語音，可選美式或英式。日文無法取檔時會提示下載，不會換成裝置的另一種聲音。
 
-日文音調由 Uros O. 的 [Kanjium](https://github.com/mifunetoshiro/kanjium) 提供，依 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 分享改編的音調資料。使用 python pitch.py accents.txt 讀取 data/source_files/raw/accents.txt，正規化字形及假名後按詞形和讀音配對，保留多個音調型。共配對 6,574 / 7,808 筆。圖表顯示字典音調，未控制合成語音的逐拍音高。
+首次連線需等網站快取完成。在「設定 → 日文離線發音」分級下載，顯示「已下載」後可斷網。手機鎖屏或中斷時可能需要按續傳。每一小包以 SHA-256 驗證，已下載的檔案存於獨立的 Cache Storage。更新網頁不會移除內容相同的音檔。移除級別不影響 IndexedDB，學習備份也不包含音檔。瀏覽器仍可能清除網站儲存資料，請定期匯出備份。
+
+### 資料及建置
+
+- pitch.json 的主鍵為教材 ID。保留原有 Kanjium 音型順序，pitch-sources.json 記錄補充來源。K 為 Kanjium 同形假名、片假名或對應詞形，U 為 UniDic-lite 1.0.8，J 為 pyopenjtalk-plus 0.4.1.post11 分析，P 為讀音或多詞片語的低信心推定。推定不等於詞典核定。音調資料改編自 Uros O. 的 [Kanjium](https://github.com/mifunetoshiro/kanjium)，依 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 分享。詳見 public/sources.html。
+- 日文合成使用 AivisSpeech まお 1.2.0（ACML 1.0）與 Style-Bert-VITS2、日文 DeBERTa、ONNX Runtime。沿用試聽的 27 筆原始 WAV，其餘依假名及首選音型批次推論。以 Julius segmentation-kit 強制對齊，Praat PSOLA 以原聲的基頻中位數為中心修正，目標高低相距 4.6 半音，每拍下降 0.15 半音，保留部分拍內變化。屬非官方合成示範。
+- 量測解碼後的 24 kHz MP3。每 5 ms 取樣，使用母音或撥音中央 70% 的有聲基頻中位數。升降至少 1 半音，同高低相差至多 2 半音。單拍、促音、有效點不足 3 個、90–600 Hz 與 120–720 Hz 分析判定不同或相差逾 0.45 八度者待核。此篩檢無法單獨辨識平板與尾高，也不驗證詞義及音素正確性。
+- public/ja 每個檔案為同級別數段獨立 MP3 的串接，audio-index.json 記錄級別、檔長、雜湊及單字片段的檔案索引、起點、長度、量測狀態（p 符合、u 待核、d 偏差）。這些檔案已預先產生，網頁建置不需下載模型。更改讀音或主音型時應同步重製相應音檔與索引。
+- 執行 node verify-audio.mjs 檢查所有檔案、位置、級別、拍數與雜湊。執行 npm run build、node voice-test.mjs、node offline-test.mjs、npm test 測試播放、損壞檔案處理、暫停續傳、離線重開、英文語音與舊設定相容性。
+
+更新詞典時，python pitch.py accents.txt 只產生 pitch-candidates.json 供比對，避免覆蓋補入音型與既有發音的對應。

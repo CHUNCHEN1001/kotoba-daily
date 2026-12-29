@@ -26,7 +26,7 @@ class App{
   this.save().catch(()=>this.msg('語音設定儲存失敗'))
  }
  chooseVoice(i,id){const ids=[...this.cfg.voice.ids];ids[this.reader.index(i)]=id;this.voiceChange({ids})}
- preview(i){this.reader.speak(i?['e','water']:['j','旅行','りょこう'],false,true)}
+ preview(i){this.reader.speak(i?['e','water']:['j2ba96bef9a','旅行','りょこう'],false,true)}
  cfg={voice:preferences(),levels:['N5','A1'],goal:[20,20],backup:'',lang:0}
  db:any; words:any[]=[];pool:any[]=[];map=new Map(); state=new Map();days:any={};cur:any;ready=false;show=false;busy=false;notice='';query='';filter='全部';offset=0;results:any[]=[];due=0;mode='';queue:any[]=[];options:any[]=[];picked='';quiz=false;today=day();week=[];streak=0;size='';date='';timer:any;lastOpened=Date.now()
  get level(){return this.cfg.levels[this.lang]}

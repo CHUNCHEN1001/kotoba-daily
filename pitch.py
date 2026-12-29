@@ -13,4 +13,5 @@ for key,w,r,*_ in json.load(open('public/words.json')):
  a=list(dict.fromkeys(n for n in lookup[norm(w),norm(r)] if n<=beats))
  if a:pitch[key]=a
 print(len(pitch), collections.Counter(map(len,pitch.values())))
-json.dump(pitch,open('pitch.json','w'),separators=(',',':'))
+# Keep the reviewed supplements and the audio index intact on dictionary refresh.
+json.dump(pitch,open('pitch-candidates.json','w'),separators=(',',':'))
