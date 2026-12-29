@@ -15,6 +15,16 @@
 <div class="center"><div class="word" [class.long]="cur[1].length>7" [lang]="lang?'en':'ja'">{{cur[1]}}</div><div class="kana">{{cur[2]}} <button class="round" aria-label="播放發音" (click)="speak(cur)"><span [innerHTML]="icons[5]"></span></button></div></div>
 </div>
 <div class="answer">
+<div class="listen">
+<button (click)="speak(cur,true)" class="slow">慢速播放</button>
+<button *ngIf="reader.active" (click)="reader.stop()">停止</button>
+<details *ngIf="!lang&&cfg.voice.accent&&accents.length" class="pitch">
+<summary><span lang="ja"><span *ngFor="let b of accents[0].beats" [class.up]="b.high" [class.drop]="b.drop">{{b.s}}</span></span> {{accents[0].type}} {{accents[0].n}} {{accents.length>1?'＋'+(accents.length-1):''}} ▾</summary>
+<div class="explain"><div *ngFor="let a of accents">{{a.type}}型 {{a.n}}　<span *ngFor="let b of a.beats">{{b.high?'高':'低'}}</span></div>
+數字代表第幾拍後下降，0 表示不下降。線在上方為高音，下方為低音。合成發音不一定符合標示。</div>
+</details>
+<small *ngIf="!lang&&cfg.voice.accent&&!accents.length">暫無音調資料</small>
+</div>
 <div *ngIf="quiz&&!show" class="answers"><button *ngFor="let a of options" (click)="pick(a)">{{a}}</button></div>
 <ng-container *ngIf="!show&&!quiz"><p>試著回想這個單字的中文意思</p><button class="primary reveal" (click)="show=true">顯示答案 <span [innerHTML]="icons[7]"></span></button></ng-container>
 <ng-container *ngIf="show"><small *ngIf="quiz">{{picked===cur[3]?'答對了！':'再記一次，正確答案是'}}</small><h2>{{cur[3]}}</h2><small>{{cur[5]}}</small>
@@ -39,6 +49,26 @@
 <div *ngFor="let d of days|keyvalue:reverse" class="stat"><b>{{d.key}}</b><span>日文 +{{$any(d.value).fresh[0]}}　英文 +{{$any(d.value).fresh[1]}}</span><span>答對 {{$any(d.value).correct}} / {{$any(d.value).answers}}</span></div><p *ngIf="!total">完成第一次評分後，這裡會顯示每天的學習紀錄。</p></section>
 <section *ngIf="page===3" class="settings"><h2>每日新單字目標</h2>
 <label *ngFor="let l of ['日文','英文'];index as i">{{l}} <input type="number" min="1" max="100" [value]="cfg.goal[i]" (change)="setGoal(i,$event.target)"> 個</label>
+<hr><h2>語音設定</h2>
+<div class="speech">
+<div class="bar"><label for="region">英文口音</label><select id="region" (change)="voiceChange({uk:$any($event.target).value==='GB'})"><option value="US" [selected]="!cfg.voice.uk">美式英文</option><option value="GB" [selected]="cfg.voice.uk">英式英文</option></select></div>
+<div class="voices">
+<div *ngFor="let name of ['日文','英文'];index as i">
+<div class="bar"><b>{{name}} · {{reader.locale(i)}}</b><button class="link" (click)="preview(i)">試聽</button></div>
+<select [attr.aria-label]="name+'語音'" (change)="chooseVoice(i,$any($event.target).value)">
+<option value="" [selected]="!reader.available(i)">自動選擇</option>
+<option *ngFor="let v of reader.choices(i)" [value]="v.voiceURI" [selected]="reader.selected(i)===v.voiceURI">{{v.name}} · {{v.localService?'本機':'連網'}}</option>
+</select>
+<small>{{reader.count(i)?'偵測到 '+reader.count(i)+' 個本機語音':'未偵測到本機語音，請離線試聽確認'}}</small>
+<small *ngIf="reader.selected(i)&&!reader.available(i)">原語音不可用，暫時自動選擇</small>
+</div></div>
+<div class="bar"><small>{{reader.online?'目前連線中':'目前離線'}} · 依裝置提供的語音清單</small><button class="link" (click)="reader.scan();msg('已重新偵測語音')">重新偵測</button></div>
+<div class="bar"><label for="rate">語速</label><b>{{cfg.voice.rate.toFixed(2)}} ×</b></div>
+<input type="range" id="rate" min="0.5" max="1.5" step="0.01" [value]="cfg.voice.rate" (input)="voiceChange({rate:+$any($event.target).value})">
+<div class="bar"><label for="repeat">每次播放</label><select id="repeat" (change)="voiceChange({repeats:+$any($event.target).value})"><option *ngFor="let n of [1,2,3,4,5]" [selected]="cfg.voice.repeats===n" [value]="n">{{n}} 次</option></select></div>
+<label *ngFor="let opt of [['local','自動選擇時優先用本機語音'],['auto','切換單字卡時自動朗讀'],['accent','顯示日文高低音調']]" class="bar">{{opt[1]}}<input type="checkbox" [checked]="cfg.voice[opt[0]]" (change)="toggle(opt[0],$any($event.target).checked)"></label>
+<p>試聽只播一次。若自動播放被瀏覽器阻擋，請點一下喇叭。音調圖來自詞典，合成語音可能有差異。</p>
+</div>
 <hr><h2>裝置儲存空間</h2><p>此網站來源使用量估計 {{size}}，含同來源其他頁面。共 {{state.size}} 筆單字紀錄。詳細答題保留 90 天，每日統計與進度持續保留。</p>
 <p>進度只存於這個瀏覽器，清除網站資料或換機前請先備份。上次匯出 {{cfg.backup||'尚未備份'}}。</p>
 <div class="tools"><button class="primary" (click)="backup()">匯出備份</button><button (click)="file.click()">還原備份</button><input #file hidden type="file" accept=".json" (change)="restore(file)"><button (click)="persist()">申請持久儲存</button><button (click)="clearCache()">重新下載教材</button></div>

@@ -36,3 +36,9 @@ public/words.json 欄位依序為穩定 ID、原文、讀音或音標、繁中�
 ## Windows 一次性發布工具
 
 電腦需已裝 Git 與 GitHub CLI。將專案壓縮檔解壓到新目錄，確認帳號正確、目標儲存庫尚未建立後，可在 PowerShell 執行 ./deploy.ps1。腳本會建立公開的 CHUNCHEN1001/kotoba-daily 並設定 Pages，未在遠端驗證。已有儲存庫時請勿執行。
+
+## 語音與音調
+
+在設定選擇日文、美式英文或英式英文的裝置語音。預設優先本機，手動選擇的線上語音在離線時會嘗試改用本機。試聽一次，自動朗讀預設關閉。設定存於原有 IndexedDB，舊備份缺少語音欄位時自動套用預設。node voice-test.mjs 使用模擬 Web Speech API 測試，需先 npm run build。
+
+日文音調由 Uros O. 的 [Kanjium](https://github.com/mifunetoshiro/kanjium) 提供，依 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 分享改編的音調資料。使用 python pitch.py accents.txt 讀取 data/source_files/raw/accents.txt，正規化字形及假名後按詞形和讀音配對，保留多個音調型。共配對 6,574 / 7,808 筆。圖表顯示字典音調，未控制合成語音的逐拍音高。

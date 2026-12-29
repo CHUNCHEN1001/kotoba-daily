@@ -1,7 +1,8 @@
 import 'zone.js'
 import '@angular/compiler'
 import {DomSanitizer} from '@angular/platform-browser'
-import {Component,inject} from '@angular/core'
+import {preferences,Reader,patterns} from './voice'
+import {Component,inject,NgZone} from '@angular/core'
 import {bootstrapApplication} from '@angular/platform-browser'
 import {CommonModule} from '@angular/common'
 import {openDB} from 'idb'
@@ -15,7 +16,18 @@ const icons=[Layers,BookOpen,ChartColumn,Settings,Flame,Volume2,Bookmark,ArrowRi
 class App{
  sanitize=inject(DomSanitizer);icons=icons.map(i=>this.sanitize.bypassSecurityTrustHtml(createElement(i,{width:'20',height:'20'}).outerHTML))
  nav=['今日學習','單字庫','學習統計','設定'];page=0;lang=0;levels=[['N5','N4','N3','N2','N1'],['A1','A2','B1','B2','C1','C2','TOEIC']]
- cfg={levels:['N5','A1'],goal:[20,20],backup:'',lang:0}
+ zone=inject(NgZone)
+ reader!:Reader
+ accents:any[]=[]
+ toggle(k,v){this.voiceChange({[k]:v})}
+ voiceChange(patch){
+  this.reader.stop()
+  Object.assign(this.cfg.voice,patch)
+  this.save().catch(()=>this.msg('語音設定儲存失敗'))
+ }
+ chooseVoice(i,id){const ids=[...this.cfg.voice.ids];ids[this.reader.index(i)]=id;this.voiceChange({ids})}
+ preview(i){this.reader.speak(i?['e','water']:['j','旅行','りょこう'],false,true)}
+ cfg={voice:preferences(),levels:['N5','A1'],goal:[20,20],backup:'',lang:0}
  db:any; words:any[]=[];pool:any[]=[];map=new Map(); state=new Map();days:any={};cur:any;ready=false;show=false;busy=false;notice='';query='';filter='全部';offset=0;results:any[]=[];due=0;mode='';queue:any[]=[];options:any[]=[];picked='';quiz=false;today=day();week=[];streak=0;size='';date='';timer:any;lastOpened=Date.now()
  get level(){return this.cfg.levels[this.lang]}
  get goal(){return this.cfg.goal[this.lang]}
@@ -36,10 +48,12 @@ class App{
  this.words=await (await fetch('./words.json')).json()
  this.map=new Map(this.words.map(w=>[w[0],w]))
  this.cfg=await this.db.get('config','user')||this.cfg;this.lang=this.cfg.lang
+ this.cfg.voice=preferences(this.cfg.voice)
+ this.reader=new Reader(this.cfg.voice,t=>this.zone.run(()=>this.msg(t)),()=>this.zone.run(()=>{}))
  this.days=Object.fromEntries((await this.db.getAll('days')).map(d=>[d.id,d]))
  const tx=this.db.transaction('logs','readwrite');await tx.store.delete(IDBKeyRange.upperBound(Date.now()-90*86400000));await tx.done
  await this.load();this.ready=true
- document.addEventListener('visibilitychange',()=>{if(!document.hidden&&this.ready&&!this.busy&&this.page===0&&!this.show&&!this.mode)this.refresh()})
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)this.reader.stop();if(!document.hidden&&this.ready&&!this.busy&&this.page===0&&!this.show&&!this.mode)this.refresh()})
  }catch(e){this.notice='無法讀取教材或本機資料庫，請確認有網路並允許網站儲存資料後重試。';console.error(e)}
  }
  async load(){
@@ -55,7 +69,7 @@ class App{
  await this.refresh()
  }
  async save(){await this.db.put('config',this.cfg,'user')}
- async navTo(p){if(this.busy)return;this.page=p;this.queue=[];this.mode='';this.query='';this.filter='全部';this.quiz=false;await this.refresh();scrollTo(0,0)}
+ async navTo(p){if(this.busy)return;this.reader.stop();if(this.page!==p)this.cur=null;this.page=p;this.queue=[];this.mode='';this.query='';this.filter='全部';this.quiz=false;await this.refresh();scrollTo(0,0)}
  async change(l,level=''){this.cfg.lang=this.lang=l;if(level)this.cfg.levels[l]=level;await this.save();await this.navTo(this.page)}
  async refresh(){
  this.today=day();this.date=new Intl.DateTimeFormat('zh-TW',{month:'long',day:'numeric',weekday:'long'}).format(new Date())
@@ -73,7 +87,12 @@ class App{
  this.present(this.mode?this.queue.shift():first||(this.done<this.goal&&this.pool.find(w=>!this.state.get(w[0])?.card)))
  if(this.page===3){const u=(await navigator.storage?.estimate?.())?.usage;this.size=u?(u/1048576).toFixed(1)+' MB':'瀏覽器未提供估算'}
  }
- present(w){this.cur=w;this.show=false;this.picked='';this.lastOpened=Date.now()
+ present(w){
+ this.reader.stop()
+ const auto=w&&this.page===0&&this.cfg.voice.auto&&!document.hidden&&(this.cur!==w||this.mode||!this.ready)
+ this.cur=w;this.accents=patterns(w)
+ if(auto)this.speak(w)
+ this.show=false;this.picked='';this.lastOpened=Date.now()
  if(w&&this.quiz){const a=new Set([w[3]]);while(a.size<4)a.add(this.pool[Math.floor(Math.random()*this.pool.length)][3]);this.options=[...a].sort(()=>Math.random()-.5)}
  }
  practice(list,mode,quiz=false){if(!list.length)return this.msg('這個清單目前沒有單字');this.page=0;this.mode=mode;this.queue=list.slice(0,50);this.quiz=quiz;this.present(this.queue.shift());scrollTo(0,0)}
@@ -83,7 +102,7 @@ class App{
  let id=w[0],old=this.state.get(id)||{id},p={...old,fav:!old.fav}
  await this.db.put('progress',p);this.state.set(id,p);this.find(false);if(this.offset>=this.results.length)this.offset=Math.max(0,this.offset-30)
  }
- speak(w){if(!window.speechSynthesis)return this.msg('裝置不支援朗讀');speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(w[0][0]==='j'?w[2]:w[1]);u.lang=w[0][0]==='j'?'ja-JP':'en-US';u.rate=.88;u.onerror=e=>{if(!['interrupted','canceled'].includes(e.error))this.msg('請確認裝置已安裝此語言的語音')};speechSynthesis.speak(u)}
+ speak(w,slow=false){this.reader.speak(w,slow)}
  async grade(g){
  if(this.busy||!this.cur)return
  this.busy=true
