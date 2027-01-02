@@ -1,7 +1,8 @@
+import english from './english-index.json'
 import index from './audio-index.json'
 import sources from './pitch-sources.json'
 
-const files=index.files as [string,number,string][]
+const files=[...index.files,...english.files] as [string,number,string][]
 const clips=index.clips as Record<string,[number,number,number,string]>
 const cacheName='mao-psola-'+new URL('./',location.href).href
 const url=(i:number)=>new URL('./ja/'+files[i][2]+'.bin',location.href).href
@@ -20,7 +21,7 @@ async function request(i:number,signal?:AbortSignal){
  return data
 }
 export class AudioPacks{
- levels=['N5','N4','N3','N2','N1'].map(name=>{
+ levels=['N5','N4','N3','N2','N1','英文備援'].map(name=>{
   const ids=files.map((f,i)=>f[0]===name?i:-1).filter(i=>i>=0)
   return {name,ids,bytes:total(ids),saved:0}
  })
@@ -72,7 +73,9 @@ export class AudioPacks{
   finally{await this.refresh();this.busy='';this.update()}
  }
  async clip(id:string,signal:AbortSignal){
-  const [i,start,size]=clips[id]
+  const en=id.startsWith('e')
+  const [part,start,size]=en?english.clips[id]:clips[id]
+  const i=en?part+index.files.length:part
   let data=this.last?.i===i?this.last.bytes:undefined
   if(!data){
    const hit=this.supported?await caches.open(cacheName).then(c=>c.match(url(i))).catch(()=>null):null

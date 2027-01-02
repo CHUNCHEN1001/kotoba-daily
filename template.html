@@ -7,6 +7,9 @@
 <div class="bar controls" *ngIf="page<2"><div class="tabs"><button *ngFor="let l of ['日文','英文'];index as i" [class.on]="lang===i" (click)="change(i)">{{l}}</button></div>
 <select aria-label="程度" [value]="level" (change)="change(lang,$any($event.target).value)"><option *ngFor="let l of levels[lang]" [value]="l" [selected]="level===l">{{l==='TOEIC'?l:(lang?'CEFR ':'JLPT ')+l}}</option></select>
 <button class="shuffle" (click)="shuffle()"><span [innerHTML]="icons[15]"></span>隨機測驗</button></div>
+<div *ngIf="page===0&&!mode" class="study">
+<button *ngFor="let n of ['混合學習','只學新字','到期複習']" [class.chosen]="study===n" [attr.aria-pressed]="study===n" (click)="selectStudy(n)">{{n}}</button>
+</div>
 <div *ngIf="page===0" class="grid">
 <section class="card">
 <ng-container *ngIf="cur;else empty">
@@ -26,17 +29,20 @@
 <small *ngIf="!lang&&cfg.voice.accent&&!accents.length">暫無音調資料</small>
 </div>
 <div *ngIf="quiz&&!show" class="answers"><button *ngFor="let a of options" (click)="pick(a)">{{a}}</button></div>
-<ng-container *ngIf="!show&&!quiz"><p>試著回想這個單字的中文意思</p><button class="primary reveal" (click)="show=true">顯示答案 <span [innerHTML]="icons[7]"></span></button></ng-container>
+<ng-container *ngIf="!show&&!quiz"><p>試著回想這個單字的中文意思</p><button class="primary reveal" (click)="previewGrade()">顯示答案 <span [innerHTML]="icons[7]"></span></button></ng-container>
 <ng-container *ngIf="show"><small *ngIf="quiz">{{picked===cur[3]?'答對了！':'再記一次，正確答案是'}}</small><h2>{{cur[3]}}</h2><small>{{cur[5]}}</small>
-<div class="grades"><button *ngFor="let g of ['忘記','困難','記得','簡單'];index as i" [disabled]="busy" [hidden]="quiz&&i!==(picked===cur[3]?2:0)" (click)="grade(i+1)">{{quiz?'記錄並繼續':g}}</button></div></ng-container>
+<div class="grades"><button *ngFor="let g of ['忘記','困難','記得','簡單'];index as i" [disabled]="busy" [hidden]="quiz&&i!==(picked===cur[3]?2:0)" (click)="grade(i+1)"><span>{{quiz?'記錄並繼續':g}}</span><small *ngIf="!quiz">{{times[i]}}</small></button></div>
+<details *ngIf="!quiz" class="help"><summary>如何評分？</summary>請按翻面前的記憶評分。忘記＝答錯或想不起來，困難＝想很久才答對，記得＝正常答對，簡單＝立即答對。按鈕顯示預估下次複習間隔。</details></ng-container>
 <button *ngIf="mode" class="link" (click)="navTo(0)">返回今日學習</button>
 </div></ng-container>
-<ng-template #empty><div class="empty"><h2>{{mode?'這輪練習完成了':'目前的任務完成了'}}</h2><button class="primary" (click)="mode?navTo(0):shuffle()">{{mode?'返回今日學習':'再測驗 10 題'}}</button></div></ng-template>
+<ng-template #empty><div class="empty"><h2>{{mode?'這輪練習完成了':study==='到期複習'?'目前沒有到期單字':study==='只學新字'?'今日新字已完成':'目前的任務完成了'}}</h2><button class="primary" (click)="mode?navTo(0):shuffle()">{{mode?'返回今日學習':'再測驗 10 題'}}</button></div></ng-template>
 </section>
 <aside><section><h2><span [innerHTML]="icons[13]"></span>今日進度</h2>
 <div class="bar"><span>{{lang?'英文':'日文'}}新單字</span><b>{{done}} / {{goal}}</b></div><progress [value]="done" [max]="goal"></progress>
+<div class="bar"><span>{{lang?'英文':'日文'}}今日複習</span><b>{{daily.review?.[lang]||0}} / {{cfg.review[lang]}} 次</b></div>
 <div class="bar"><span>{{level}} 待複習</span><b>{{due}} 個</b></div><hr>
 <div class="bar"><span>{{level}} 已學習</span><b>{{learned}} / {{pool.length}}</b></div><progress class="orange" [value]="learned" [max]="pool.length"></progress>
+<div class="bar"><button class="link" (click)="practice(wrongs,'錯題加強')">錯題加強 · {{wrongs.length}}</button><button class="link" (click)="practice(stars,'收藏練習')">收藏練習 · {{stars.length}}</button></div>
 <button class="link" (click)="navTo(1)">查看單字庫 <span [innerHTML]="icons[7]"></span></button></section>
 <section><h2><span [innerHTML]="icons[12]"></span>近七天學習</h2><div class="bar"><div class="day" *ngFor="let d of week" [class.now]="d.id===today"><small>{{d.label}}</small><div [class.yes]="d.n">{{d.n?'✓':d.id.slice(-2)}}</div></div></div><p>今天已練習 {{daily.answers}} 次</p></section>
 </aside></div>
@@ -49,12 +55,16 @@
 <div *ngFor="let d of days|keyvalue:reverse" class="stat"><b>{{d.key}}</b><span>日文 +{{$any(d.value).fresh[0]}}　英文 +{{$any(d.value).fresh[1]}}</span><span>答對 {{$any(d.value).correct}} / {{$any(d.value).answers}}</span></div><p *ngIf="!total">完成第一次評分後，這裡會顯示每天的學習紀錄。</p></section>
 <section *ngIf="page===3" class="settings"><h2>每日新單字目標</h2>
 <label *ngFor="let l of ['日文','英文'];index as i">{{l}} <input type="number" min="1" max="100" [value]="cfg.goal[i]" (change)="setGoal(i,$event.target)"> 個</label>
-<hr><h2>語音設定</h2>
+<hr><h2>每日複習目標</h2>
+<label *ngFor="let l of ['日文','英文'];index as i">{{l}} <input type="number" min="1" max="500" [value]="cfg.review[i]" (change)="setReview(i,$event.target)"> 次</label>
+<p>複習目標只計次數，達標後可繼續。未完成的到期卡會保留。</p>
+<label>混合學習　每 1 個新字搭配 <select id="ratio" [value]="cfg.ratio" (change)="cfg.ratio=+$any($event.target).value;cycle=0;save()"><option *ngFor="let n of [1,2,3,4,5]" [selected]="cfg.ratio===n">{{n}}</option></select> 個到期字</label>
+<hr><h2>語音設定</h2><a href="./voices.html">試聽 Google Cloud 日文與英文語音 ↗</a>
 <div class="speech">
 <div class="bar"><b>日文 · まお</b><button class="link" (click)="preview(0)">試聽日文</button></div>
 <section class="packs" *ngIf="reader.packs as packs">
-<b>日文離線發音</b>
-<p>可按級別下載，暫停後能續傳。移除發音不會刪除學習紀錄。手機清理網站資料後需重新下載。</p>
+<b>日文離線發音與英文備援</b>
+<p>日文按級別下載，英文備援涵蓋全部級別。暫停後能續傳。移除發音不會刪除學習紀錄。手機清理網站資料後需重新下載。</p>
 <small *ngIf="!packs.supported">目前無法儲存離線發音，連線時仍可播放。</small>
 <div class="pack" *ngFor="let l of packs.levels">
 <div><b>{{l.name}}</b> · {{l.bytes/1000000|number:'1.1-1'}} MB
@@ -75,15 +85,16 @@
 <small *ngIf="reader.selected(i)&&!reader.available(i)">原語音不可用，暫時自動選擇</small>
 </div></div>
 <div class="bar"><small>{{reader.online?'目前連線中':'目前離線'}} · 依裝置提供的語音清單</small><button class="link" (click)="reader.scan();msg('已重新偵測語音')">重新偵測</button></div>
+<p aria-live="polite">{{reader.diagnostic}}</p><small>無聲時請先點試聽、調高媒體音量，再確認裝置已下載英文語音。若裝置顯示朗讀完成卻無聲，可在下方固定使用美式備援。</small>
 <div class="bar"><label for="rate">語速</label><b>{{cfg.voice.rate.toFixed(2)}} ×</b></div>
 <input type="range" id="rate" min="0.5" max="1.5" step="0.01" [value]="cfg.voice.rate" (input)="voiceChange({rate:+$any($event.target).value})">
 <div class="bar"><label for="repeat">每次播放</label><select id="repeat" (change)="voiceChange({repeats:+$any($event.target).value})"><option *ngFor="let n of [1,2,3,4,5]" [selected]="cfg.voice.repeats===n" [value]="n">{{n}} 次</option></select></div>
-<label *ngFor="let opt of [['local','英文優先用本機語音'],['auto','切換單字卡時自動朗讀'],['accent','顯示日文高低音調']]" class="bar">{{opt[1]}}<input type="checkbox" [checked]="cfg.voice[opt[0]]" (change)="toggle(opt[0],$any($event.target).checked)"></label>
+<label *ngFor="let opt of [['local','英文優先用本機語音'],['auto','切換單字卡時自動朗讀'],['accent','顯示日文高低音調'],['backup','固定使用美式備援錄音']]" class="bar">{{opt[1]}}<input type="checkbox" [checked]="cfg.voice[opt[0]]" (change)="toggle(opt[0],$any($event.target).checked)"></label>
 <p>試聽只播一次。若自動播放被瀏覽器阻擋，請點一下喇叭。音調圖來自詞典，合成語音可能有差異。</p>
 </div>
 <hr><h2>裝置儲存空間</h2><p>此網站來源使用量估計 {{size}}，含同來源其他頁面。共 {{state.size}} 筆單字紀錄。詳細答題保留 90 天，每日統計與進度持續保留。</p>
 <p>進度只存於這個瀏覽器，清除網站資料或換機前請先備份。上次匯出 {{cfg.backup||'尚未備份'}}。</p>
 <div class="tools"><button class="primary" (click)="backup()">匯出備份</button><button (click)="file.click()">還原備份</button><input #file hidden type="file" accept=".json" (change)="restore(file)"><button (click)="persist()">申請持久儲存</button><button (click)="clearCache()">重新下載教材</button></div>
-<hr><h2>教材來源</h2><p>共 {{words.length}} 筆。檢定分級僅供備考，中文釋義經自動比對及繁化，可能有誤。首次完整載入後可離線學習，日文發音請先下載，英文依裝置支援。</p><a href="./sources.html">查看資料來源及授權</a></section>
+<hr><h2>教材來源</h2><p>共 {{words.length}} 筆。檢定分級僅供備考，中文釋義經自動比對及繁化，可能有誤。首次完整載入後可離線學習，日文發音請先下載，英文可下載美式備援。</p><a href="./sources.html">查看資料來源及授權</a></section>
 <button *ngIf="reminder&&page===0" class="link" (click)="navTo(3)">學習紀錄只在此裝置，記得備份 →</button>
 </main><ng-template #loading><main>正在準備單字卡…</main></ng-template><div role="status" *ngIf="notice">{{notice}}</div>

@@ -31,3 +31,19 @@ for(const [id,w,r,,[l]] of words){
 }
 assert.deepEqual(ends,files.map(f=>f[1]))
 console.table(tally)
+const english=load('english-index.json')
+const pos=english.files.map(()=>0)
+const englishWords=load('public/words.json').filter(w=>w[0].startsWith('e'))
+assert.equal(englishWords.length,Object.keys(english.clips).length)
+for(const [id] of englishWords){
+ const [i,a,len]=english.clips[id]
+ assert.equal(pos[i],a)
+ assert.ok(len>500)
+ pos[i]+=len
+}
+english.files.forEach(([,size,hash],i)=>{
+ assert.equal(pos[i],size)
+ const bin=readFileSync('public/ja/'+hash+'.bin')
+ assert.equal(createHash('sha256').update(bin).digest('hex'),hash)
+})
+console.log('English verified',englishWords.length,pos.reduce((a,b)=>a+b))

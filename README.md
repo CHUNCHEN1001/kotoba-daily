@@ -52,3 +52,11 @@ public/words.json 欄位依序為穩定 ID、原文、讀音或音標、繁中�
 - 執行 node verify-audio.mjs 檢查所有檔案、位置、級別、拍數與雜湊。執行 npm run build、node voice-test.mjs、node offline-test.mjs、npm test 測試播放、損壞檔案處理、暫停續傳、離線重開、英文語音與舊設定相容性。
 
 更新詞典時，python pitch.py accents.txt 只產生 pitch-candidates.json 供比對，避免覆蓋補入音型與既有發音的對應。
+
+## 學習模式與英文備援
+
+預設混合學習依序排一張新字和三張到期字。設定可調整比例與各語言每日複習目標。只學新字受每日新字目標限制，到期複習不受複習目標限制。錯題與收藏每輪最多 50 筆。舊紀錄保留，新增的分語言複習次數自更新後開始累計。答案下的間隔依翻面當下的 FSRS 排程預估，實際排程以評分時間為準。
+
+英文優先採用裝置語音，必要時切換其他英文語音及系統預設，最後使用 Flite SLT 美式備援。裝置回報成功卻無聲時可固定使用備援。english-index.json 與日文共用 public/ja 的分包格式，英文索引相對於英文檔案列表。離線前請下載英文備援。Google 語音試聽頁 voices.html 使用第三方外部預覽，僅於播放時連網，沒有金鑰或付費合成請求。
+
+執行 node study-test.mjs 檢查到期字與新字切換、混合比例及評分間隔。

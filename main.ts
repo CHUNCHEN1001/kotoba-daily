@@ -26,8 +26,24 @@ class App{
   this.save().catch(()=>this.msg('語音設定儲存失敗'))
  }
  chooseVoice(i,id){const ids=[...this.cfg.voice.ids];ids[this.reader.index(i)]=id;this.voiceChange({ids})}
- preview(i){this.reader.speak(i?['e','water']:['j2ba96bef9a','旅行','りょこう'],false,true)}
- cfg={voice:preferences(),levels:['N5','A1'],goal:[20,20],backup:'',lang:0}
+ preview(i){this.reader.speak(i?['ewater','water']:['j2ba96bef9a','旅行','りょこう'],false,true)}
+ study='混合學習'
+ cycle=0
+ wrongs=[];stars=[];times=[]
+ selectStudy(name){
+  if(this.busy)return
+  this.study=name;this.cycle=0;this.navTo(0)
+ }
+ previewGrade(){
+  this.show=true
+  const now=new Date(),card=this.dueNow||createEmptyCard(now)
+  this.times=[1,2,3,4].map(g=>{
+   const minutes=Math.max(1,Math.round((+engine.next(card,now,g).card.due-+now)/60000))
+   return minutes<60?minutes+' 分鐘':minutes<1440?Math.round(minutes/60)+' 小時':Math.round(minutes/1440)+' 天'
+  })
+ }
+ setReview(i,e){e.value=this.cfg.review[i]=Math.max(1,Math.min(500,Math.floor(+e.value)||50));this.save()}
+ cfg={review:[50,50],ratio:3,voice:preferences(),levels:['N5','A1'],goal:[20,20],backup:'',lang:0}
  db:any; words:any[]=[];pool:any[]=[];map=new Map(); state=new Map();days:any={};cur:any;ready=false;show=false;busy=false;notice='';query='';filter='全部';offset=0;results:any[]=[];due=0;mode='';queue:any[]=[];options:any[]=[];picked='';quiz=false;today=day();week=[];streak=0;size='';date='';timer:any;lastOpened=Date.now()
  get level(){return this.cfg.levels[this.lang]}
  get goal(){return this.cfg.goal[this.lang]}
@@ -48,6 +64,8 @@ class App{
  this.words=await (await fetch('./words.json')).json()
  this.map=new Map(this.words.map(w=>[w[0],w]))
  this.cfg=await this.db.get('config','user')||this.cfg;this.lang=this.cfg.lang
+ this.cfg.review=[0,1].map(i=>{const n=this.cfg.review?.[i];return Number.isInteger(n)&&n>0&&n<=500?n:50})
+ if(![1,2,3,4,5].includes(this.cfg.ratio))this.cfg.ratio=3
  this.cfg.voice=preferences(this.cfg.voice)
  this.reader=new Reader(this.cfg.voice,t=>this.zone.run(()=>this.msg(t)),()=>this.zone.run(()=>{}))
  this.days=Object.fromEntries((await this.db.getAll('days')).map(d=>[d.id,d]))
@@ -70,7 +88,7 @@ class App{
  }
  async save(){await this.db.put('config',this.cfg,'user')}
  async navTo(p){if(this.busy)return;this.reader.stop();if(this.page!==p)this.cur=null;this.page=p;this.queue=[];this.mode='';this.query='';this.filter='全部';this.quiz=false;await this.refresh();scrollTo(0,0)}
- async change(l,level=''){this.cfg.lang=this.lang=l;if(level)this.cfg.levels[l]=level;await this.save();await this.navTo(this.page)}
+ async change(l,level=''){this.cycle=0;this.cfg.lang=this.lang=l;if(level)this.cfg.levels[l]=level;await this.save();await this.navTo(this.page)}
  async refresh(){
  this.today=day();this.date=new Intl.DateTimeFormat('zh-TW',{month:'long',day:'numeric',weekday:'long'}).format(new Date())
  this.week=Array.from({length:7},(_,i)=>{let id=day(i-6);return {id,label:'日一二三四五六'[new Date(id+'T12:00').getDay()],n:this.days[id]?.answers||0}})
@@ -84,7 +102,11 @@ class App{
  }
  this.due=due.length
  this.find()
- this.present(this.mode?this.queue.shift():first||(this.done<this.goal&&this.pool.find(w=>!this.state.get(w[0])?.card)))
+ this.wrongs=this.pool.filter(w=>this.state.get(w[0])?.wrong)
+ this.stars=this.pool.filter(w=>this.state.get(w[0])?.fav)
+ const fresh=this.done<this.goal?this.pool.find(w=>!this.state.get(w[0])?.card):undefined
+ const next=this.study==='只學新字'?fresh:this.study==='到期複習'?first:this.cycle===0?fresh||first:first||fresh
+ this.present(this.mode?this.queue.shift():next)
  if(this.page===3){const u=(await navigator.storage?.estimate?.())?.usage;this.size=u?(u/1048576).toFixed(1)+' MB':'瀏覽器未提供估算'}
  }
  present(w){
@@ -111,10 +133,13 @@ class App{
  const p={...old,card,due:+card.due,wrong:g===1}
  const key=day(),d=structuredClone(this.days[key]||{id:key,fresh:[0,0],answers:0,correct:0})
  if(!old.card)d.fresh[this.lang]++
+ else{d.review??=[0,0];d.review[this.lang]++}
  d.answers++;if(g>1)d.correct++
  const tx=this.db.transaction(['progress','days','logs'],'readwrite')
  tx.objectStore('progress').put(p);tx.objectStore('days').put(d);tx.objectStore('logs').put({id,g},+now)
- await tx.done;this.state.set(id,p);this.days[key]=d;await this.refresh()
+ await tx.done;this.state.set(id,p);this.days[key]=d
+ if(!this.mode&&this.study==='混合學習')this.cycle=old.card?(this.cycle+1)%(this.cfg.ratio+1):1
+ await this.refresh()
  }catch(e){this.msg('儲存失敗，請確認裝置空間後重試');console.error(e)}finally{this.busy=false}
  }
  status(w){const p=this.state.get(w[0]);return !p?.card?'未學習':p.wrong?'錯題':p.card.stability>=30?'已熟練':'學習中'}
